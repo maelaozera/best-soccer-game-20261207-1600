@@ -6,7 +6,7 @@
 // Run locally with:  mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 // In the grader MAKEFUN_OUTPUT_DIR is unset and /output is used instead.
 
-import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
@@ -34,14 +34,20 @@ try {
   if (!existsSync(shotsDir)) fail(`screenshots/ not found under ${repoRoot}`);
 
   // Start from a clean output directory so a stale file can never leak in.
-  rmSync(outputDir, { recursive: true, force: true });
+  // Never remove outputDir itself: in the grader it is a mount point the
+  // program cannot remove, so clear only the entries inside it.
   mkdirSync(outputDir, { recursive: true });
+  for (const entry of readdirSync(outputDir)) {
+    rmSync(join(outputDir, entry), { recursive: true, force: true });
+  }
 
   cpSync(gameDir, join(outputDir, 'game'), { recursive: true });
   cpSync(shotsDir, join(outputDir, 'screenshots'), { recursive: true });
 
   const dossier = buildDossier(outputDir, dossierCaps);
   writeFileSync(join(outputDir, 'dossier.json'), dossier);
+  // The grader reads /output as another user: make the dossier readable by all.
+  chmodSync(join(outputDir, 'dossier.json'), 0o644);
   console.log(`main.ts: wrote ${outputDir} (dossier.json ${dossier.length} bytes)`);
 } catch (error) {
   const detail = error instanceof Error ? error.message : String(error);
